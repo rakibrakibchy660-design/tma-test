@@ -1,4 +1,4 @@
-const API_BASE = "https://ratios-fill-velvet-delivers.trycloudflare.com";
+const API_BASE = "https://delivering-hiking-generally-equivalent.trycloudflare.com";
 const tg = window.Telegram?.WebApp;
 
 if (tg) {
