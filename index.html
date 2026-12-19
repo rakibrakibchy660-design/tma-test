@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>InstagramTaskBot Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div>
+        <h1 id="appTitle">InstagramTaskBot</h1>
+        <p id="userMeta">লোড হচ্ছে...</p>
+      </div>
+      <div class="badge" id="balanceBadge">0.00 BDT</div>
+    </header>
+
+    <nav class="tabs">
+      <button class="tab active" data-tab="tasks">Tasks</button>
+      <button class="tab" data-tab="submit">Submit</button>
+      <button class="tab" data-tab="wallet">Withdraw</button>
+      <button class="tab" data-tab="board">Board</button>
+      <button class="tab" data-tab="admin" id="adminTab" hidden>Admin</button>
+    </nav>
+
+    <main id="content">
+      <section class="panel active" id="panel-tasks">
+        <div class="card">
+          <h3>Active Tasks</h3>
+          <div id="taskList" class="stack"></div>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-submit">
+        <form class="card stack" id="submitForm">
+          <h3>ফাইল / প্রুফ সাবমিট</h3>
+          <label>
+            Task ID
+            <input type="text" name="task_id" placeholder="যেমন: IG_FOLLOW_01" required />
+          </label>
+          <label>
+            Proof / File
+            <input type="file" name="proof_file" accept="image/*,.zip,.pdf" required />
+          </label>
+          <button type="submit" class="btn primary">Submit Proof</button>
+        </form>
+      </section>
+
+      <section class="panel" id="panel-wallet">
+        <form class="card stack" id="withdrawForm">
+          <h3>Binance Withdraw Request</h3>
+          <label>
+            Binance ID
+            <input type="text" name="binance_id" placeholder="যেমন: 1245924697" required />
+          </label>
+          <label>
+            Amount (BDT)
+            <input type="number" name="amount_bdt" min="10" step="0.01" placeholder="45.00" required />
+          </label>
+          <button type="submit" class="btn primary">Request Withdraw</button>
+        </form>
+        <div class="card">
+          <h3>Referral</h3>
+          <p id="refLink" class="muted">লোড হচ্ছে...</p>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-board">
+        <div class="card">
+          <h3>Daily Leaderboard</h3>
+          <div id="boardList" class="stack"></div>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-admin">
+        <div class="card stack">
+          <h3>Admin Controls</h3>
+          <label class="row">
+            <span>Tasks Enabled</span>
+            <input type="checkbox" id="toggleTasks" />
+          </label>
+          <label class="row">
+            <span>Withdraw Enabled</span>
+            <input type="checkbox" id="toggleWithdraw" />
+          </label>
+          <label class="row">
+            <span>Binance Auto-Pay (Manual Review fallback active)</span>
+            <input type="checkbox" id="toggleAutoPay" />
+          </label>
+        </div>
+        <div class="card">
+          <h3>Pending Withdraws</h3>
+          <div id="pendingWdList" class="stack"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
