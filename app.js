@@ -1,4 +1,4 @@
-const API_BASE = "https://thanksgiving-encyclopedia-assisted-relevance.trycloudflare.com";
+const API_BASE = "https://hardcover-stat-economic-endif.trycloudflare.com";
 
 const tg = window.Telegram?.WebApp;
 if (tg) {
