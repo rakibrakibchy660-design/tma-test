@@ -1,135 +1,223 @@
-const API_BASE = "https://delivering-hiking-generally-equivalent.trycloudflare.com";
-const tg = window.Telegram?.WebApp;
+const API_BASE = "https://thanksgiving-encyclopedia-assisted-relevance.trycloudflare.com";
 
+const tg = window.Telegram?.WebApp;
 if (tg) {
   tg.ready();
   tg.expand();
 }
 
 const initData = tg?.initData || "";
+let currentUser = null;
+let activeTask = null;
 
-async function api(path, options = {}) {
-  const headers = { ...(options.headers || {}) };
-  if (initData) headers["X-Telegram-Init-Data"] = initData;
-  if (!(options.body instanceof FormData)) {
-    headers["Content-Type"] = "application/json";
-  }
-  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+const headersJson = () => ({
+  "Content-Type": "application/json",
+  "X-Telegram-Init-Data": initData,
+});
+
+const headersAuthOnly = () => ({
+  "X-Telegram-Init-Data": initData,
+});
+
+function showStatus(msg, ok = false) {
+  const el = document.getElementById("statusBanner");
+  el.textContent = msg;
+  el.classList.toggle("ok", ok);
+  el.classList.remove("hidden");
+}
+
+function clearStatus() {
+  document.getElementById("statusBanner").classList.add("hidden");
+}
+
+async function apiFetch(path, opts = {}) {
+  const res = await fetch(`${API_BASE}${path}`, opts);
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.detail || data.error || `HTTP ${res.status}`);
+  if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
   return data;
 }
 
-document.querySelectorAll(".tab").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
-    document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
-    btn.classList.add("active");
-    document.getElementById(`panel-${btn.dataset.tab}`).classList.add("active");
-  });
-});
+function switchTab(name) {
+  document.querySelectorAll(".panel").forEach((p) => p.classList.add("hidden"));
+  document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+  document.getElementById(`tab-${name}`).classList.remove("hidden");
+  document.querySelector(`.tab-btn[data-tab="${name}"]`)?.classList.add("active");
 
-async function bootstrap() {
-  const me = await api("/api/me");
-  document.getElementById("userMeta").textContent = `ID: ${me.user_id} • ${me.username || "Member"}`;
-  document.getElementById("balanceBadge").textContent = `${Number(me.balance_bdt).toFixed(2)} BDT`;
-  document.getElementById("refLink").textContent = me.referral_link || "N/A";
+  if (name === "tasks") loadTasks();
+  if (name === "board") loadBoard();
+  if (name === "admin") loadAdmin();
+}
 
-  if (me.is_admin) {
-    document.getElementById("adminTab").hidden = false;
-    loadAdmin();
+async function loadMe() {
+  const me = await apiFetch("/api/me", { headers: headersAuthOnly() });
+  currentUser = me;
+  document.getElementById("userMeta").textContent = `ID: ${me.user_id} • ${me.username}`;
+  document.getElementById("balanceBox").textContent = `${Number(me.balance_bdt).toFixed(2)} BDT`;
+  document.getElementById("refLinkBox").textContent = me.referral_link;
+  if (me.is_admin) document.getElementById("adminTabBtn").classList.remove("hidden");
+}
+
+async function loadTasks() {
+  const box = document.getElementById("tasksList");
+  const tasks = await apiFetch("/api/tasks", { headers: headersAuthOnly() });
+  if (!tasks.length) {
+    box.innerHTML = `<div class="item-card">🚫 বর্তমানে কোনো টাস্ক চালু নেই।</div>`;
+    return;
   }
+  box.innerHTML = "";
+  tasks.forEach((t) => {
+    const div = document.createElement("div");
+    div.className = "item-card";
+    div.innerHTML = `
+      <div class="row-between">
+        <strong>${t.title}</strong>
+        <span class="badge cyan">${t.reward_bdt} BDT</span>
+      </div>
+      <p class="muted">${t.description || ""}</p>
+      <button class="mini-btn ok" style="margin-top:8px">⚡ Start Work</button>
+    `;
+    div.querySelector("button").onclick = () => openWorkSession(t);
+    box.appendChild(div);
+  });
+}
 
-  const tasks = await api("/api/tasks");
-  document.getElementById("taskList").innerHTML = tasks.map((t) => `
-    <div class="item">
-      <strong>${t.title}</strong> <span class="muted">(${t.reward_bdt} BDT)</span>
-      <div class="muted">${t.description || ""}</div>
-    </div>
-  `).join("") || `<div class="muted">কোনো অ্যাক্টিভ টাস্ক নেই।</div>`;
+function openWorkSession(task) {
+  activeTask = task;
+  document.getElementById("workFlowCard").classList.remove("hidden");
+  document.getElementById("workFlowTitle").textContent = `⚡ ${task.title} (${task.reward_bdt} BDT)`;
+  document.getElementById("workFlowDesc").textContent = "তথ্য বা 2FA Key দিয়ে Account Registered চাপুন।";
+  document.getElementById("submitTaskId").value = task.id;
+  document.getElementById("totpBox").classList.add("hidden");
+}
 
-  const board = await api("/api/leaderboard");
-  document.getElementById("boardList").innerHTML = board.map((r, i) => `
-    <div class="item row"><span>#${i + 1} ${r.name}</span><strong>${r.points} pts</strong></div>
-  `).join("") || `<div class="muted">লিডারবোর্ড খালি।</div>`;
+async function loadBoard() {
+  const box = document.getElementById("boardList");
+  const rows = await apiFetch("/api/leaderboard", { headers: headersAuthOnly() });
+  box.innerHTML = rows.length
+    ? rows.map((r, i) => `<div class="item-card">#${i + 1} <strong>${r.name}</strong> — ${r.points} pts</div>`).join("")
+    : `<div class="item-card">📭 এখনো কোনো ডাটা নেই।</div>`;
 }
 
 async function loadAdmin() {
-  const cfg = await api("/api/admin/config");
-  document.getElementById("toggleTasks").checked = !!cfg.tasks_enabled;
-  document.getElementById("toggleWithdraw").checked = !!cfg.withdraw_enabled;
-  document.getElementById("toggleAutoPay").checked = !!cfg.auto_pay_enabled;
+  const cfg = await apiFetch("/api/admin/config", { headers: headersAuthOnly() });
+  document.getElementById("cfgTasks").checked = !!cfg.tasks_enabled;
+  document.getElementById("cfgWithdraw").checked = !!cfg.withdraw_enabled;
+  document.getElementById("cfgAutoPay").checked = !!cfg.auto_pay_enabled;
 
-  const pending = await api("/api/admin/withdraws?status=pending");
-  document.getElementById("pendingWdList").innerHTML = pending.map((w) => `
-    <div class="item">
-      <div><strong>WD #${w.id}</strong> • Binance ID: ${w.binance_id}</div>
-      <div class="muted">${w.amount_bdt} BDT • ${w.status}</div>
-      <div style="margin-top:8px;display:flex;gap:8px;">
-        <button class="btn primary" onclick="decideWd(${w.id}, 'approve_manual')">Manual OK</button>
-        <button class="btn" onclick="decideWd(${w.id}, 'reject')">Reject</button>
+  const list = document.getElementById("adminWdList");
+  const wds = await apiFetch("/api/admin/withdraws?status=pending", { headers: headersAuthOnly() });
+  list.innerHTML = "";
+  if (!wds.length) {
+    list.innerHTML = `<div class="item-card">✅ কোনো পেন্ডিং Withdraw নেই।</div>`;
+    return;
+  }
+  wds.forEach((w) => {
+    const div = document.createElement("div");
+    div.className = "item-card";
+    div.innerHTML = `
+      <div><strong>#${w.id}</strong> • User ${w.user_id} • ${w.amount_bdt} BDT</div>
+      <div class="muted">${w.binance_id}</div>
+      <div class="row-gap">
+        <button class="mini-btn ok">Manual OK</button>
+        <button class="mini-btn no">Reject</button>
       </div>
-    </div>
-  `).join("") || `<div class="muted">পেন্ডিং উইথড্র নেই।</div>`;
+    `;
+    const [okBtn, noBtn] = div.querySelectorAll("button");
+    okBtn.onclick = () => actWithdraw(w.id, "approve_manual");
+    noBtn.onclick = () => actWithdraw(w.id, "reject");
+    list.appendChild(div);
+  });
 }
 
-window.decideWd = async (id, action) => {
-  try {
-    await api(`/api/admin/withdraws/${id}/${action}`, { method: "POST" });
-    tg?.showAlert?.(`WD #${id} আপডেট হয়েছে।`);
-    loadAdmin();
-  } catch (e) {
-    tg?.showAlert?.(e.message);
-  }
+async function actWithdraw(id, action) {
+  await apiFetch(`/api/admin/withdraws/${id}/${action}`, {
+    method: "POST",
+    headers: headersAuthOnly(),
+  });
+  showStatus(`Withdraw #${id} updated (${action})`, true);
+  await loadMe();
+  await loadAdmin();
+}
+
+document.querySelectorAll(".tab-btn").forEach((b) => {
+  b.addEventListener("click", () => switchTab(b.dataset.tab));
+});
+
+document.getElementById("closeWorkBtn").onclick = () => {
+  document.getElementById("workFlowCard").classList.add("hidden");
 };
 
-document.getElementById("submitForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  try {
-    const fd = new FormData(e.target);
-    await api("/api/submissions", { method: "POST", body: fd });
-    tg?.showAlert?.("প্রুফ সাবমিট হয়েছে!");
-    e.target.reset();
-  } catch (err) {
-    tg?.showAlert?.(err.message);
-  }
-});
+document.getElementById("genTotpBtn").onclick = () => {
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  const box = document.getElementById("totpBox");
+  box.textContent = `🔐 2FA Code: ${code} (30s)`;
+  box.classList.remove("hidden");
+};
 
-document.getElementById("withdrawForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  try {
-    const fd = new FormData(e.target);
-    const payload = {
-      binance_id: fd.get("binance_id").trim(),
-      amount_bdt: Number(fd.get("amount_bdt")),
-    };
-    const res = await api("/api/withdraws", { method: "POST", body: JSON.stringify(payload) });
-    tg?.showAlert?.(`রিকোয়েস্ট জমা হয়েছে: WD #${res.id}`);
-    e.target.reset();
-    bootstrap();
-  } catch (err) {
-    tg?.showAlert?.(err.message);
-  }
-});
+document.getElementById("finishWorkBtn").onclick = async () => {
+  if (!activeTask) return;
+  switchTab("submit");
+  showStatus("প্রুফ ফাইল সিলেক্ট করে Submit Proof চাপুন।", true);
+};
 
-["toggleTasks", "toggleWithdraw", "toggleAutoPay"].forEach((id) => {
-  document.getElementById(id).addEventListener("change", async () => {
-    try {
-      await api("/api/admin/config", {
-        method: "POST",
-        body: JSON.stringify({
-          tasks_enabled: document.getElementById("toggleTasks").checked,
-          withdraw_enabled: document.getElementById("toggleWithdraw").checked,
-          auto_pay_enabled: document.getElementById("toggleAutoPay").checked,
-        }),
-      });
-      tg?.showPopup?.({ title: "Saved", message: "Admin toggle আপডেট হয়েছে।", buttons: [{ type: "ok" }] });
-    } catch (err) {
-      tg?.showAlert?.(err.message);
-    }
+document.getElementById("submitProofBtn").onclick = async () => {
+  const taskId = document.getElementById("submitTaskId").value.trim() || "TASK_01";
+  const fileInput = document.getElementById("submitFile");
+  if (!fileInput.files.length) return showStatus("আগে একটি ফাইল সিলেক্ট করুন।");
+
+  const fd = new FormData();
+  fd.append("task_id", taskId);
+  fd.append("proof_file", fileInput.files[0]);
+
+  await apiFetch("/api/submissions", {
+    method: "POST",
+    headers: headersAuthOnly(),
+    body: fd,
   });
-});
+  fileInput.value = "";
+  showStatus("✅ প্রুফ সাবমিট হয়েছে!", true);
+};
 
-bootstrap().catch((err) => {
-  document.getElementById("userMeta").textContent = `Error: ${err.message}`;
-});
+document.getElementById("wdSubmitBtn").onclick = async () => {
+  const method = document.getElementById("wdMethod").value;
+  const num = document.getElementById("wdNumber").value.trim();
+  const amt = parseFloat(document.getElementById("wdAmount").value);
+  if (!num || !amt || amt <= 0) return showStatus("সঠিক তথ্য ও পরিমাণ দিন।");
+
+  await apiFetch("/api/withdraws", {
+    method: "POST",
+    headers: headersJson(),
+    body: JSON.stringify({ binance_id: `${method}:${num}`, amount_bdt: amt }),
+  });
+  showStatus("✅ Withdraw রিকোয়েস্ট পাঠানো হয়েছে!", true);
+  await loadMe();
+};
+
+document.getElementById("copyRefBtn").onclick = async () => {
+  const txt = document.getElementById("refLinkBox").textContent;
+  await navigator.clipboard?.writeText(txt).catch(() => {});
+  showStatus("📋 রেফার লিংক কপি হয়েছে!", true);
+};
+
+document.getElementById("saveCfgBtn").onclick = async () => {
+  await apiFetch("/api/admin/config", {
+    method: "POST",
+    headers: headersJson(),
+    body: JSON.stringify({
+      tasks_enabled: document.getElementById("cfgTasks").checked,
+      withdraw_enabled: document.getElementById("cfgWithdraw").checked,
+      auto_pay_enabled: document.getElementById("cfgAutoPay").checked,
+    }),
+  });
+  showStatus("✅ Config সেভ হয়েছে!", true);
+};
+
+(async () => {
+  try {
+    clearStatus();
+    await loadMe();
+    await loadTasks();
+  } catch (e) {
+    showStatus(`Error: ${e.message}`);
+  }
+})();
